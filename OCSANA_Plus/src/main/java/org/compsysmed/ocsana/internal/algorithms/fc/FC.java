@@ -26,7 +26,9 @@ import com.google.common.collect.ListMultimap;
 import org.cytoscape.model.CyColumn;
 import org.cytoscape.model.CyEdge;
 import org.cytoscape.model.CyEdge.Type;
+import org.cytoscape.model.CyColumn;
 import org.cytoscape.model.CyNetwork;
+import org.cytoscape.model.CyTable;
 import org.cytoscape.model.CyNode;
 
 import org.compsysmed.ocsana.internal.util.tunables.NodeHandler;
@@ -120,6 +122,17 @@ public class FC extends AbstractFCAlgorithm {
 		FC.put("sourcenodes",sourcenodes);
 		return FC;
 	}
+	 private boolean isInhibitorySelfLoop(CyEdge edge, CyColumn signColumn) {
+		if (edge.getSource() != edge.getTarget()) {
+			return false;
+		}
+		if (signColumn == null) {
+			return false;
+		}
+		Object inter = network.getRow(edge).get(signColumn.getName(), signColumn.getType());
+		return inter != null && inter.toString().trim().equalsIgnoreCase("inhibits");
+	 }
+
 	 public List<CyNode> findsourcenodes(){
 		List<CyNode> sourcenodes= new ArrayList<CyNode>();
 	 	List<CyNode> networknodes = network.getNodeList();
@@ -150,8 +163,8 @@ public class FC extends AbstractFCAlgorithm {
 			ListMultimap<CyNode, CyNode> child = ArrayListMultimap.create();
 			ListMultimap<CyNode, CyNode> parent = ArrayListMultimap.create();
 			ArrayList<CyNode> self_loops = new ArrayList<CyNode>();
-			ArrayList<CyNode> sink = new ArrayList<CyNode>();
-			//ListIterator<CyEdge> listIterator = edges.listIterator(edges.size());
+			CyTable edgeTable = network.getDefaultEdgeTable();
+			CyColumn signColumn = edgeTable.getColumn("interaction");
 			for (CyEdge edge:edges) {
 				
 				CyNode source= edge.getSource();
@@ -159,14 +172,9 @@ public class FC extends AbstractFCAlgorithm {
 				
 				child.put(source, target);
 				parent.put(target,source);
-				if (edge.getSource()==edge.getTarget()) {
+				if (edge.getSource()==edge.getTarget() && !isInhibitorySelfLoop(edge, signColumn)) {
 					self_loops.add(edge.getTarget());
 				}
-			}
-			for (CyNode node:nodeList) {
-				if (network.getNeighborList(node, Type.OUTGOING).size()==0) {
-		 			sink.add(node);
-		 		}
 			}
 			
 			int nbMvt, position_type,candidate_index,N_unnumbered,N_conflict;
@@ -190,7 +198,7 @@ public class FC extends AbstractFCAlgorithm {
 			CyNode candidate = null;
 					
 			for (CyNode nunn :nodeList) {
-				if (!self_loops.contains(nunn) | !sink.contains(nunn)){
+				if (!self_loops.contains(nunn)){
 					unnumbered.add(nunn);
 				}
 				
